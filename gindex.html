@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Uhvati notu 🎸</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+  html,body{height:100%;overflow:hidden;touch-action:none}
+  body{font-family:'Jost',system-ui,sans-serif;background:#f3ecdc;color:#2a2420}
+  canvas{display:block;margin:0 auto}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;pointer-events:none;z-index:3}
+  #lives{font-size:22px;letter-spacing:2px}
+  #song{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:18px;color:#5a4a3a}
+  #prog{position:fixed;top:48px;left:16px;right:16px;height:6px;border-radius:6px;background:#2a242018;overflow:hidden;z-index:3}
+  #prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9a35c,#8a5a2b);transition:width .25s}
+  .screen{position:fixed;inset:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px;gap:14px;background:#f3ecdcf2;z-index:10}
+  .screen.hidden{display:none}
+  h1{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:clamp(38px,10vw,56px);line-height:1;color:#2a2420}
+  h1 em{color:#a0682c}
+  p{max-width:360px;line-height:1.5;color:#5a4a3a}
+  .legend{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;text-align:left;font-size:15px;color:#5a4a3a;max-width:320px}
+  .legend b{font-size:22px;text-align:center}
+  .songs{display:flex;flex-direction:column;gap:8px;width:min(320px,90vw);max-height:38vh;overflow-y:auto;padding:2px 2px 6px}
+  button{font-family:inherit;font-size:17px;font-weight:500;border:0;border-radius:14px;padding:14px 18px;background:#2a2420;color:#f3ecdc;box-shadow:0 4px 0 #00000033}
+  button.light{background:#fffaf0;color:#2a2420;border:1px solid #d9cbb0}
+  button small{display:block;font-size:12.5px;font-weight:400;opacity:.7}
+  #toast{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);font-family:'Cormorant Garamond',serif;font-size:34px;font-style:italic;color:#a0682c;opacity:0;transition:opacity .3s;pointer-events:none;z-index:4;text-shadow:0 2px 0 #fff}
+  #toast.on{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span id="lives">❤️❤️❤️</span><span id="song"></span></div>
+<div id="prog"><i id="pb"></i></div>
+<div id="toast"></div>
+
+<div class="screen" id="start">
+  <h1>Uhvati <em>notu</em> 🎸</h1>
+  <p>Pomeraj gitaru prstom i hvataj crne note. Svaka uhvaćena nota svira sledeći ton pesmice. Kad uhvatiš sve, pesma je tvoja!</p>
+  <div class="legend">
+    <b>♪</b><span>note – hvataj ih</span>
+    <b>⏰</b><span>budilnik – probudiće bebu</span>
+    <b>🥁</b><span>bubanj – previše buke</span>
+    <b>📯</b><span>truba – nikako</span>
+    <b>❤️</b><span>imaš 3 života</span>
+  </div>
+  <button class="light" id="test" style="width:min(320px,90vw)">🔊 Proba zvuka<small>dodirni i treba da čuješ gitaru</small></button>
+  <div class="songs">
+    <button data-s="0">Uspavanka<small>J. Brams · lakše</small></button>
+    <button data-s="1" class="light">Sijaj, sijaj, zvezdice<small>narodna · još lakše</small></button>
+    <button data-s="2" class="light">Oda radosti<small>Betoven</small></button>
+    <button data-s="3" class="light">Tiha noć<small>F. Gruber · za praznike 🎄</small></button>
+    <button data-s="4" class="light">Zvončići<small>praznična · brža 🔔</small></button>
+    <button data-s="5" class="light">Spavaš li, brate Jovo<small>narodna</small></button>
+    <button data-s="6" class="light">Srećan rođendan<small>za slavljenike 🎂</small></button>
+  </div>
+</div>
+
+<div class="screen hidden" id="end">
+  <h1 id="endT"></h1>
+  <p id="endP"></p>
+  <button id="again">Opet 🎸</button>
+  <button id="menu" class="light">Druga pesmica</button>
+</div>
+
+<script>
+// ---------- muzika ----------
+const F={G3:196,A3:220,B3:246.94,D5:587.33,E5:659.25,F5:698.46,G5:783.99,C4:261.63,D4:293.66,E4:329.63,F4:349.23,G4:392,A4:440,B4:493.88,C5:523.25};
+const NAME={C:'Do',D:'Re',E:'Mi',F:'Fa',G:'Sol',A:'La',B:'Si'};
+const SONGS=[
+ {t:'Uspavanka',n:'E4 E4 G4 E4 E4 G4 E4 G4 C5 B4 A4 A4 G4 D4 E4 F4 D4 D4 E4 F4 D4 F4 B4 A4 G4 B4 C5 C4 C4 C5 A4 F4 G4 E4 C4 F4 G4 A4 G4 C4 C4 C5 A4 F4 G4 E4 C4 F4 E4 D4 C4',
+  d:'.5 .5 2 .5 .5 2 .5 .5 1 1.5 .5 1 1 .5 .5 1 1 .5 .5 2 .5 .5 .5 .5 1 1 2 .5 .5 2 .5 .5 2 .5 .5 1 1 1 2 .5 .5 2 .5 .5 2 .5 .5 1 1 1 3',speed:1},
+ {t:'Sijaj, sijaj, zvezdice',n:'C4 C4 G4 G4 A4 A4 G4 F4 F4 E4 E4 D4 D4 C4 G4 G4 F4 F4 E4 E4 D4 G4 G4 F4 F4 E4 E4 D4 C4 C4 G4 G4 A4 A4 G4 F4 F4 E4 E4 D4 D4 C4',
+  d:'1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2 1 1 1 1 1 1 2',speed:.85},
+ {t:'Oda radosti',n:'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 D4 D4 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4 C4 C4 D4 D4 E4 C4 D4 E4 F4 E4 C4 D4 E4 F4 E4 D4 C4 D4 G3 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4 C4 C4',
+  d:'1 1 1 1 1 1 1 1 1 1 1 1 1.5 .5 2 1 1 1 1 1 1 1 1 1 1 1 1 1.5 .5 2 1 1 1 1 1 .5 .5 1 1 1 .5 .5 1 1 1 1 2 1 1 1 1 1 1 1 1 1 1 1 1 1.5 .5 2',speed:1},
+ {t:'Tiha noć',n:'G4 A4 G4 E4 G4 A4 G4 E4 D5 D5 B4 C5 C5 G4 A4 A4 C5 B4 A4 G4 A4 G4 E4 A4 A4 C5 B4 A4 G4 A4 G4 E4 D5 D5 F5 D5 B4 C5 E5 C5 G4 E4 G4 F4 D4 C4',
+  d:'1.5 .5 1 3 1.5 .5 1 3 2 1 3 2 1 3 2 1 1.5 .5 1 1.5 .5 1 3 2 1 1.5 .5 1 1.5 .5 1 3 2 1 1.5 .5 1 3 3 1.5 .5 1 1.5 .5 1 6',speed:0.9},
+ {t:'Zvončići',n:'E4 E4 E4 E4 E4 E4 E4 G4 C4 D4 E4 F4 F4 F4 F4 F4 E4 E4 E4 E4 D4 D4 E4 D4 G4 E4 E4 E4 E4 E4 E4 E4 G4 C4 D4 E4 F4 F4 F4 F4 F4 E4 E4 E4 G4 G4 F4 D4 C4',
+  d:'1 1 2 1 1 2 1 1 1.5 .5 4 1 1 1.5 .5 1 1 1 .5 .5 1 1 1 2 2 1 1 2 1 1 2 1 1 1.5 .5 4 1 1 1.5 .5 1 1 1 1 1 1 1 1 4',speed:1.15},
+ {t:'Spavaš li, brate Jovo',n:'C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4 E4 F4 G4 G4 A4 G4 F4 E4 C4 G4 A4 G4 F4 E4 C4 C4 G3 C4 C4 G3 C4',
+  d:'1 1 1 1 1 1 1 1 1 1 2 1 1 2 .5 .5 .5 .5 1 1 .5 .5 .5 .5 1 1 1 1 2 1 1 2',speed:0.95},
+ {t:'Srećan rođendan',n:'G3 G3 A3 G3 C4 B3 G3 G3 A3 G3 D4 C4 G3 G3 G4 E4 C4 B3 A3 F4 F4 E4 C4 D4 C4',
+  d:'.75 .25 1 1 1 2 .75 .25 1 1 1 2 .75 .25 1 1 1 1 2 .75 .25 1 1 1 3',speed:0.95},
+];
+let AC=null;const cache={};
+function ac(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'})}if(AC.state!=='running')AC.resume();return AC}
+// otključavanje zvuka na prvi dodir (Android/iPhone)
+let unlocked=false;function unlock(){const a=ac();if(unlocked&&a.state==='running')return;const b=a.createBuffer(1,1,22050),s=a.createBufferSource();s.buffer=b;s.connect(a.destination);s.start(0);
+  // iPhone: tihi <audio> da zvuk radi i kad je zvono utišano
+  try{const el=new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');el.setAttribute('playsinline','');el.play().catch(()=>{})}catch(e){}
+  unlocked=true}
+['pointerdown','touchend','click','keydown'].forEach(ev=>addEventListener(ev,unlock,{passive:true}));
+// Karplus–Strong: zvuk trzane žice gitare
+function pluckBuf(f){if(cache[f])return cache[f];const a=ac(),sr=a.sampleRate,len=Math.floor(sr*2.2),N=Math.round(sr/f),b=a.createBuffer(1,len,sr),y=b.getChannelData(0);
+  for(let i=0;i<N;i++)y[i]=(Math.random()*2-1)*(1-i/N*.3);
+  y[N]=y[0];for(let i=N+1;i<len;i++)y[i]=.996*.5*(y[i-N]+y[i-N-1]);
+  for(let i=0;i<N;i++)y[i]*=.6;return cache[f]=b}
+function pluck(note,when=0,vol=.9){const a=ac(),s=a.createBufferSource();s.buffer=pluckBuf(F[note]);
+  const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;const body=a.createBiquadFilter();body.type='peaking';body.frequency.value=220;body.gain.value=5;
+  const g=a.createGain();g.gain.value=vol;s.connect(lp).connect(body).connect(g).connect(a.destination);s.start(a.currentTime+when)}
+function oops(){const a=ac(),o=a.createOscillator(),g=a.createGain();o.type='sawtooth';o.frequency.setValueAtTime(160,a.currentTime);o.frequency.exponentialRampToValueAtTime(60,a.currentTime+.35);
+  g.gain.setValueAtTime(.18,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.4);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.45)}
+function playSong(s){const n=s.n.split(' '),d=s.d.split(' ').map(Number);let t=.2;const beat=.42;n.forEach((x,i)=>{pluck(x,t,.8);t+=d[i]*beat});return t}
+
+// ---------- igra ----------
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');let W,H,dpr;
+function rs(){dpr=devicePixelRatio||1;W=Math.min(innerWidth,520);H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+rs();addEventListener('resize',rs);
+let state='menu',song,notes,idx,lives,items,parts,gx,tx,spawnT,inv,t0;
+const OBST=['⏰','🥁','📯'];
+function start(si){ac();song=SONGS[si];notes=song.n.split(' ');idx=0;lives=3;items=[];parts=[];gx=tx=W/2;spawnT=.6;inv=0;state='play';
+  document.getElementById('song').textContent=song.t;hud();document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));lastSi=si}
+let lastSi=0;
+function hud(){document.getElementById('lives').textContent='❤️'.repeat(lives)+'🤍'.repeat(3-lives);document.getElementById('pb').style.width=(idx/notes.length*100)+'%'}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),700)}
+
+function spawn(){const prog=idx/notes.length,obstChance=.22+prog*.14;const x=30+Math.random()*(W-60);
+  const v=(120+prog*90)*song.speed*(H/800+.4);
+  if(Math.random()<obstChance)items.push({k:'o',e:OBST[Math.floor(Math.random()*3)],x,y:-30,v:v*1.05,r:Math.random()*6.28,w:(Math.random()-.5)*2});
+  else items.push({k:'n',x,y:-30,v,sw:Math.random()*6.28,ty:NT[Math.floor(Math.random()*NT.length)]})}
+const NT=['cela','polovina','cetvrtina','osmina','sesnaestina','polovinaT','cetvrtinaT','osminaT','par'];
+
+// unos
+function setX(cx){const r=cv.getBoundingClientRect();tx=Math.max(50,Math.min(W-50,cx-r.left))}
+addEventListener('pointerdown',e=>{if(state==='play')setX(e.clientX)});
+addEventListener('pointermove',e=>{if(state==='play'&&(e.buttons||e.pointerType!=='mouse'||true))setX(e.clientX)});
+const keys={};addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
+
+function update(dt){
+  if(state!=='play')return;
+  if(keys.ArrowLeft)tx-=420*dt;if(keys.ArrowRight)tx+=420*dt;tx=Math.max(50,Math.min(W-50,tx));
+  gx+=(tx-gx)*Math.min(1,dt*16);inv=Math.max(0,inv-dt);
+  spawnT-=dt;if(spawnT<=0){spawn();spawnT=(.95-idx/notes.length*.35)/song.speed}
+  const gy=H-90;
+  for(const it of items){it.y+=it.v*dt;if(it.k==='o')it.r+=it.w*dt;else it.sw+=dt*3;
+    const ix=it.x+(it.k==='n'?Math.sin(it.sw)*10:0);
+    if(!it.dead&&Math.abs(ix-gx)<46&&it.y>gy-36&&it.y<gy+10){it.dead=true;
+      if(it.k==='n'){const nt=notes[idx];pluck(nt);idx++;hud();
+        parts.push({x:ix,y:gy-30,t:NAME[nt[0]],l:1});for(let i=0;i<8;i++)parts.push({x:ix,y:gy-20,vx:(Math.random()-.5)*160,vy:-Math.random()*160-40,l:.8,dot:1});
+        if(idx>=notes.length)win()}
+      else if(inv<=0){lives--;inv=1;oops();hud();toast(['Pssst! 🤫','Beba se meškolji…','Tiše!'][3-lives-1]||'Joj!');if(lives<=0)lose()}}}
+  items=items.filter(it=>!it.dead&&it.y<H+40);
+  parts.forEach(p=>{if(p.dot){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt}else p.y-=40*dt;p.l-=dt*1.2});parts=parts.filter(p=>p.l>0);
+}
+function win(){state='end';const dur=playSong(song);setTimeout(()=>show('Bravo! 🌙','Uhvatila si sve note. Slušaj celu pesmicu na gitari… 🎸'),300);burst=1}
+function lose(){state='end';setTimeout(()=>show('Beba se probudila 😭',`Stigla si do ${idx} od ${notes.length} nota. Probaj opet, tiše ovaj put 🤫`),500)}
+function show(t,p){document.getElementById('endT').textContent=t;document.getElementById('endP').textContent=p;document.getElementById('end').classList.remove('hidden')}
+let burst=0;
+
+// crtanje
+function staff(){ctx.strokeStyle='#2a242014';ctx.lineWidth=1;for(let s=0;s<3;s++){const top=110+s*(H-260)/3;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(0,top+i*10);ctx.lineTo(W,top+i*10);ctx.stroke()}}}
+function note(x,y,ty){ctx.save();ctx.translate(x,y);ctx.fillStyle='#1d1815';ctx.strokeStyle='#1d1815';ctx.lineWidth=2.2;
+  const hollow=ty==='cela'||ty.startsWith('polovina');
+  const head=(hx,hy)=>{ctx.beginPath();ctx.ellipse(hx,hy,ty==='cela'?10:9,ty==='cela'?7:6.5,-.45,0,6.283);if(hollow){ctx.lineWidth=2.6;ctx.stroke();ctx.lineWidth=2.2}else ctx.fill()};
+  const stem=(hx,hy)=>{ctx.beginPath();ctx.moveTo(hx+8,hy-2);ctx.lineTo(hx+8,hy-30);ctx.stroke()};
+  const flag=(hx,hy,o)=>{ctx.beginPath();ctx.moveTo(hx+8,hy-30+o);ctx.quadraticCurveTo(hx+20,hy-22+o,hx+16,hy-10+o);ctx.quadraticCurveTo(hx+17,hy-20+o,hx+8,hy-23+o);ctx.fill()};
+  if(ty==='par'){head(-8,0);head(10,-4);stem(-8,0);stem(10,-4);ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-31);ctx.lineTo(18,-35);ctx.stroke()}
+  else{head(0,0);if(ty!=='cela')stem(0,0);
+    if(ty.startsWith('osmina'))flag(0,0,0);
+    if(ty==='sesnaestina'){flag(0,0,0);flag(0,0,8)}}
+  if(ty.endsWith('T')){ctx.beginPath();ctx.arc(15,-1,2.6,0,6.283);ctx.fill()}
+  ctx.restore()}
+function guitar(x,y){ctx.save();ctx.translate(x,y);if(inv>0&&Math.floor(inv*10)%2)ctx.globalAlpha=.4;
+  // vrat
+  ctx.fillStyle='#4a2e1a';ctx.fillRect(28,-6,60,12);ctx.fillStyle='#2b1a0f';ctx.fillRect(84,-9,16,18);
+  ctx.strokeStyle='#d9c9a0';ctx.lineWidth=.8;for(let i=-3;i<=3;i+=2){ctx.beginPath();ctx.moveTo(-30,i);ctx.lineTo(96,i);ctx.stroke()}
+  // telo
+  const g=ctx.createLinearGradient(0,-40,0,40);g.addColorStop(0,'#e0a25a');g.addColorStop(1,'#9a5a26');ctx.fillStyle=g;
+  ctx.beginPath();ctx.ellipse(-30,0,26,30,0,0,6.283);ctx.ellipse(10,0,22,24,0,0,6.283);ctx.fill();
+  ctx.fillStyle='#1d1206';ctx.beginPath();ctx.arc(-2,0,10,0,6.283);ctx.fill();
+  ctx.strokeStyle='#f1d9a8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(-2,0,12.5,0,6.283);ctx.stroke();
+  ctx.fillStyle='#3b2412';ctx.fillRect(-46,-8,6,16);
+  for(let i=-3;i<=3;i+=2){ctx.strokeStyle='#efe3c2';ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(-43,i);ctx.lineTo(28,i);ctx.stroke()}
+  ctx.restore()}
+function draw(t){
+  ctx.clearRect(0,0,W,H);const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#f6f0e2');bg.addColorStop(1,'#e9dcc3');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  // mesec i zvezdice
+  ctx.fillStyle='#e7cf93';ctx.beginPath();ctx.arc(W-50,100,22,0,6.283);ctx.fill();ctx.fillStyle='#f6f0e2';ctx.beginPath();ctx.arc(W-41,94,20,0,6.283);ctx.fill();
+  staff();
+  if(state==='play'||state==='end'){
+    for(const it of items){if(it.k==='n')note(it.x+Math.sin(it.sw)*10,it.y,it.ty);else{ctx.save();ctx.translate(it.x,it.y);ctx.rotate(it.r*.2);ctx.font='30px serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(it.e,0,0);ctx.restore()}}
+    parts.forEach(p=>{ctx.globalAlpha=Math.max(0,p.l);if(p.dot){ctx.fillStyle='#c9a35c';ctx.beginPath();ctx.arc(p.x,p.y,2.5,0,6.283);ctx.fill()}else{ctx.fillStyle='#8a5a2b';ctx.font='italic 600 22px Cormorant Garamond, serif';ctx.textAlign='center';ctx.fillText(p.t,p.x,p.y)}ctx.globalAlpha=1});
+    guitar(gx-10,H-90);
+  }
+}
+let last=performance.now();function loop(n){const dt=Math.min(.05,(n-last)/1000);last=n;update(dt);draw(n);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{unlock();start(+b.dataset.s)});
+document.getElementById('test').onclick=()=>{unlock();['C4','E4','G4','C5'].forEach((n,i)=>pluck(n,.05+i*.18));setTimeout(()=>{if(AC&&AC.state!=='running')toast('Zvuk je blokiran 🔇')},400)};
+document.getElementById('again').onclick=()=>start(lastSi);
+document.getElementById('menu').onclick=()=>{state='menu';items=[];document.getElementById('end').classList.add('hidden');document.getElementById('start').classList.remove('hidden')};
+</script>
+</body>
+</html>
